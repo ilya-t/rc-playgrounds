@@ -342,6 +342,9 @@ class AndroidServerCamera(
         if (bytes.remaining() < size) {
             return
         }
+        if (!listener.needsFrame()) {
+            return
+        }
         val copy = ByteArray(size)
         bytes.get(copy)
         listener.onFrame(copy, width, height)
