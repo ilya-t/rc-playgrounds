@@ -2,6 +2,7 @@ package com.rc.playgrounds.server
 
 import android.util.Log
 import com.rc.playgrounds.common.ControlSignal
+import com.rc.playgrounds.common.VideoStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,9 +41,11 @@ class ServerControlReceiver(
 ) {
     private val state = MutableStateFlow(ServerControlState())
     private val target = MutableStateFlow<VideoTarget?>(null)
+    private val stream = MutableStateFlow<VideoStream?>(null)
     private val telemetry = MutableStateFlow<TelemetryTarget?>(null)
     val controls: StateFlow<ServerControlState> = state
     val videoTarget: StateFlow<VideoTarget?> = target
+    val videoStream: StateFlow<VideoStream?> = stream
     val telemetryTarget: StateFlow<TelemetryTarget?> = telemetry
 
     init {
@@ -79,6 +82,7 @@ class ServerControlReceiver(
                         if (destination != null) {
                             target.value = destination
                         }
+                        stream.value = signal.videoStream
                         telemetry.value = parseTelemetryTarget(signal)
                     } catch (_: SocketTimeoutException) {
                         if (state.value.live) {

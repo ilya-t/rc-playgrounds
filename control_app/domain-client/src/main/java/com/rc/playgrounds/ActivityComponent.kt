@@ -121,7 +121,7 @@ class ActivityComponent(
         lifecycleScope.launch {
             appComponent.activeConfigProvider
                 .configFlow
-                .map { it.stream.localCmd(it.env) }
+                .map { it.videoStream?.localCmd(it.env).orEmpty() }
                 .distinctUntilChanged()
                 .collect {
                     doReset()

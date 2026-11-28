@@ -13,13 +13,7 @@ data class StreamConfig(
     val defaultQualityProfile: Int? = null,
     @SerialName("remote_cmd")
     private val remoteCmd: String,
-    @SerialName("local_cmd")
-    private val localCmd: String,
 ) {
-    fun localCmd(env: Map<String, String>): String {
-        return localCmd.applyEnv(env)
-    }
-
     fun remoteCmd(env: Map<String, String>): String {
         return remoteCmd.applyEnv(env)
     }

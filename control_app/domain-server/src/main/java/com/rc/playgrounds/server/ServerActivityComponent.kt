@@ -21,7 +21,11 @@ class ServerActivityComponent(
             keepAlive = AndroidServerKeepAlive(activity),
             pictureInPicture = AndroidServerPictureInPicture(activity),
             camera = camera,
-            videoSender = AndroidServerVideoSender(receiver.videoTarget, appComponent.scope),
+            videoSender = AndroidServerVideoSender(
+                receiver.videoTarget,
+                receiver.videoStream,
+                appComponent.scope,
+            ),
         )
         val viewModelProvider = ServerViewModelProvider(
             camera,

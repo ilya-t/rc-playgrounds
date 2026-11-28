@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
             appComponent.streamerEvents,
             this,
             surfaceContainer,
-            c.stream.localCmd(c.env),
+            c.videoStream?.localCmd(c.env).orEmpty(),
         )
     }
 

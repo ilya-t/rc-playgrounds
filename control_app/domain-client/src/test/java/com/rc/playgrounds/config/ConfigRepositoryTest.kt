@@ -107,7 +107,6 @@ class InMemoryStorage : PersistentStorage {
 
 internal val MINIMAL_TEST_CONFIG_2 = """{
             "stream": {
-                "local_cmd": "pwd",
                 "remote_cmd": "ls",
                 "quality_profiles": []
             },

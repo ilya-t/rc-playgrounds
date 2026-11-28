@@ -1,7 +1,7 @@
 package com.rc.playgrounds.config
 
+import com.rc.playgrounds.common.VideoStream
 import com.rc.playgrounds.config.model.MappingZone
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -32,11 +32,22 @@ class ConfigTest {
         Assert.assertTrue(config.controlTuning.forwardLongZones(config.env).isNotEmpty())
         Assert.assertTrue(config.controlTuning.backwardLongZones(config.env).isNotEmpty())
 
-        Assert.assertNotNull(config.stream.localCmd(config.env))
+        Assert.assertTrue(
+            config.videoStream!!.localCmd(config.env).contains("port=12345"),
+        )
         Assert.assertNotNull(config.stream.remoteCmd(config.env))
         Assert.assertNotNull(config.controlServer)
         Assert.assertEquals("192.168.2.5", config.mobileClient?.address(config.env))
         Assert.assertEquals(12347, config.mobileClient?.telemetryPort(config.env))
+        Assert.assertEquals(
+            VideoStream(height = 360, frameRate = 30, rotation = 180, bitrate = 2_000_000),
+            config.resolvedVideoStream(),
+        )
+        val remoteCmd = config.stream.remoteCmd(config.env)
+        Assert.assertTrue(remoteCmd.contains("udp://192.168.2.5:12345"))
+        Assert.assertTrue(remoteCmd.contains("--width 640"))
+        Assert.assertTrue(remoteCmd.contains("--height 360"))
+        Assert.assertTrue(remoteCmd.contains("--bitrate 2000000"))
         Assert.assertNotNull(config.controlOffsets)
         Assert.assertNotNull(config.controlTuning)
     }
@@ -52,7 +63,6 @@ class ConfigTest {
     fun `long zones parsing`() {
         val json = """{
             "stream": {
-                "local_cmd": "pwd",
                 "remote_cmd": "ls",
                 "quality_profiles": []
             },
@@ -108,7 +118,7 @@ class ConfigTest {
     @Test
     fun `missing telemetry port uses the default`() {
         val json = """{
-            "stream": { "local_cmd": "pwd", "remote_cmd": "ls" },
+            "stream": { "remote_cmd": "ls" },
             "control_server": null,
             "mobile_client": { "address": "10.0.0.2" }
         }"""
@@ -185,6 +195,28 @@ class ConfigTest {
     }
 
     @Test
+    fun `missing video stream block uses env and rotation 180`() {
+        val config = Config(
+            """
+            {
+              "environment_variables": {
+                "height": "480",
+                "framerate": "25",
+                "bitrate": "1500000"
+              },
+              "stream": { "remote_cmd": "ls" },
+              "control_server": { "address": "10.0.0.1", "port": "12346" }
+            }
+            """.trimIndent(),
+        )
+
+        Assert.assertEquals(
+            VideoStream(height = 480, frameRate = 25, rotation = 180, bitrate = 1_500_000),
+            config.resolvedVideoStream(),
+        )
+    }
+
+    @Test
     fun `new fields adding`() {
         val config = Config(DEFAULT_CONFIG)
         val newConfig = config.copy(
@@ -202,7 +234,6 @@ class ConfigTest {
 
 internal val MINIMAL_TEST_CONFIG = """{
             "stream": {
-                "local_cmd": "pwd",
                 "remote_cmd": "ls",
                 "quality_profiles": []
             },

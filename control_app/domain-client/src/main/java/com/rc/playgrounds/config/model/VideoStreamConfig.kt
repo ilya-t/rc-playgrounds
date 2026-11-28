@@ -12,7 +12,13 @@ data class VideoStreamConfig(
     private val frameRate: String,
     private val rotation: String,
     private val bitrate: String,
+    @SerialName("local_cmd")
+    private val localCmd: String,
 ) {
+    fun localCmd(env: Map<String, String>): String {
+        return localCmd.applyEnv(env)
+    }
+
     fun resolve(env: Map<String, String>): VideoStream? {
         val height = height.applyEnv(env).toIntOrNull() ?: return null
         val frameRate = frameRate.applyEnv(env).toIntOrNull() ?: return null
