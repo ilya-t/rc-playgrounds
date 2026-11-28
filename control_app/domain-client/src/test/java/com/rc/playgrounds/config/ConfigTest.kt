@@ -37,14 +37,14 @@ class ConfigTest {
         )
         Assert.assertNotNull(config.stream.remoteCmd(config.env))
         Assert.assertNotNull(config.controlServer)
-        Assert.assertEquals("192.168.2.5", config.mobileClient?.address(config.env))
+        Assert.assertEquals("192.168.1.101", config.mobileClient?.address(config.env))
         Assert.assertEquals(12347, config.mobileClient?.telemetryPort(config.env))
         Assert.assertEquals(
             VideoStream(height = 360, frameRate = 30, rotation = 180, bitrate = 2_000_000),
             config.resolvedVideoStream(),
         )
         val remoteCmd = config.stream.remoteCmd(config.env)
-        Assert.assertTrue(remoteCmd.contains("udp://192.168.2.5:12345"))
+        Assert.assertTrue(remoteCmd.contains("udp://192.168.1.101:12345"))
         Assert.assertTrue(remoteCmd.contains("--width 640"))
         Assert.assertTrue(remoteCmd.contains("--height 360"))
         Assert.assertTrue(remoteCmd.contains("--bitrate 2000000"))

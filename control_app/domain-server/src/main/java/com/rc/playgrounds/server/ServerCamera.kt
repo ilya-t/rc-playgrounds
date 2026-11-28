@@ -2,8 +2,10 @@ package com.rc.playgrounds.server
 
 import kotlinx.coroutines.flow.Flow
 
-fun interface ServerCameraFrames {
+interface ServerCameraFrames {
     fun onFrame(frame: ByteArray, width: Int, height: Int)
+
+    fun needsFrame(): Boolean = true
 }
 
 interface ServerCamera {
