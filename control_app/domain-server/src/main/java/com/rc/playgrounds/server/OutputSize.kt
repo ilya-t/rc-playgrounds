@@ -1,17 +1,22 @@
 package com.rc.playgrounds.server
 
+data class OutputSize(
+    val width: Int,
+    val height: Int,
+)
+
 internal fun outputSize(
     srcWidth: Int,
     srcHeight: Int,
     rotation: Int,
     targetHeight: Int,
-): Pair<Int, Int> {
+): OutputSize {
     val (orientedWidth, orientedHeight) = orientedSize(srcWidth, srcHeight, rotation)
     val height = evenAtLeast16(targetHeight)
     val width = evenAtLeast16(
         (height.toLong() * orientedWidth / orientedHeight.coerceAtLeast(1)).toInt(),
     )
-    return width to height
+    return OutputSize(width, height)
 }
 
 internal fun orientedSize(srcWidth: Int, srcHeight: Int, rotation: Int): Pair<Int, Int> {

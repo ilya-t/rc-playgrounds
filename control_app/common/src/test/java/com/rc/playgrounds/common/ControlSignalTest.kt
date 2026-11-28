@@ -61,6 +61,65 @@ class ControlSignalTest {
     }
 
     @Test
+    fun `round trip keeps video stream`() {
+        val signal = ControlSignal(
+            pitch = 0f,
+            yaw = 0f,
+            steer = 0f,
+            long = 0f,
+            streamCmd = "udp://10.0.0.2:5000",
+            streamCmdHash = "abc",
+            videoStream = VideoStream(
+                height = 600,
+                frameRate = 30,
+                rotation = 180,
+                bitrate = 6000,
+            ),
+        )
+
+        val decoded = ControlSignal.fromJson(signal.toJson())
+
+        assertEquals(signal, decoded)
+        assertEquals(600, decoded?.videoStream?.height)
+        assertEquals(30, decoded?.videoStream?.frameRate)
+        assertEquals(180, decoded?.videoStream?.rotation)
+        assertEquals(6000, decoded?.videoStream?.bitrate)
+    }
+
+    @Test
+    fun `missing video stream stays null`() {
+        val json = JSONObject()
+            .put("pitch", 0)
+            .put("yaw", 0)
+            .put("steer", 0)
+            .put("long", 0)
+
+        assertNull(ControlSignal.fromJson(json)?.videoStream)
+    }
+
+    @Test
+    fun `invalid video stream does not reject the signal`() {
+        val json = JSONObject()
+            .put("pitch", 0)
+            .put("yaw", 0)
+            .put("steer", 0)
+            .put("long", 0)
+            .put(
+                "video_stream",
+                JSONObject()
+                    .put("height", 600)
+                    .put("frame_rate", 30)
+                    .put("rotation", 45)
+                    .put("bitrate", 6000),
+            )
+
+        val decoded = ControlSignal.fromJson(json)
+
+        assertEquals(0f, decoded?.pitch)
+        assertNull(decoded?.videoStream)
+    }
+
+    @Test
     fun `non numeric axis is rejected`() {
         val json = JSONObject()
             .put("pitch", "fast")

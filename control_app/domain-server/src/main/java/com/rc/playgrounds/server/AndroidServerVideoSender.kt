@@ -6,6 +6,7 @@ import android.media.MediaFormat
 import android.media.MediaCodec.BufferInfo
 import android.os.Bundle
 import android.util.Log
+import com.rc.playgrounds.common.VideoStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -17,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 class AndroidServerVideoSender(
     private val target: StateFlow<VideoTarget?>,
+    private val stream: StateFlow<VideoStream?>,
     private val scope: CoroutineScope,
 ) : ServerVideoSender {
     private val pending = AtomicReference<CameraFrame?>(null)
@@ -26,6 +28,8 @@ class AndroidServerVideoSender(
     private var requestedHeight = 0
     private var encodedWidth = 0
     private var encodedHeight = 0
+    private var configuredBitrate = 0
+    private var configuredFrameRate = 0
     private var frameCount = 0L
     private var header: ByteArray? = null
     private var socket: DatagramSocket? = null
@@ -68,7 +72,7 @@ class AndroidServerVideoSender(
     }
 
     override fun onFrame(frame: ByteArray, width: Int, height: Int) {
-        if (!running || width < 2 || height < 2) {
+        if (!running || width < 2 || height < 2 || stream.value == null) {
             return
         }
         pending.set(CameraFrame(frame, width, height))
@@ -87,10 +91,14 @@ class AndroidServerVideoSender(
     }
 
     private fun encode(frame: CameraFrame) {
-        val width = frame.width - frame.width % 2
-        val height = frame.height - frame.height % 2
-        val (targetWidth, targetHeight) = cappedSize(width, height)
-        val codec = encoderFor(targetWidth, targetHeight) ?: return
+        val params = stream.value ?: return
+        val (targetWidth, targetHeight) = outputSize(
+            srcWidth = frame.width,
+            srcHeight = frame.height,
+            rotation = params.rotation,
+            targetHeight = params.height,
+        )
+        val codec = encoderFor(targetWidth, targetHeight, params.bitrate, params.frameRate) ?: return
         val index = codec.dequeueInputBuffer(ENQUEUE_TIMEOUT_US)
         if (index < 0) {
             return
@@ -104,11 +112,16 @@ class AndroidServerVideoSender(
             srcHeight = frame.height,
             width = encodedWidth,
             height = encodedHeight,
+            rotation = params.rotation,
         )
         if (frameCount == 0L) {
-            Log.i(TAG, "frame ${frame.width}x${frame.height} -> ${encodedWidth}x${encodedHeight}")
+            Log.i(
+                TAG,
+                "frame ${frame.width}x${frame.height} rot=${params.rotation} -> " +
+                    "${encodedWidth}x${encodedHeight} ${params.bitrate}bps ${params.frameRate}fps",
+            )
         }
-        val pts = frameCount * 1_000_000L / FRAME_RATE
+        val pts = frameCount * 1_000_000L / params.frameRate
         frameCount++
         codec.queueInputBuffer(index, 0, size, pts, 0)
         if (frameCount % SYNC_FRAME_INTERVAL == 0L) {
@@ -117,31 +130,30 @@ class AndroidServerVideoSender(
         drain(codec)
     }
 
-    private fun cappedSize(width: Int, height: Int): Pair<Int, Int> {
-        if (width <= MAX_ENCODE_WIDTH && height <= MAX_ENCODE_HEIGHT) {
-            return width to height
-        }
-        val scale = minOf(
-            MAX_ENCODE_WIDTH.toFloat() / width,
-            MAX_ENCODE_HEIGHT.toFloat() / height,
-        )
-        val targetWidth = (width * scale).toInt().coerceAtLeast(16) and 1.inv()
-        val targetHeight = (height * scale).toInt().coerceAtLeast(16) and 1.inv()
-        return targetWidth to targetHeight
-    }
-
-    private fun encoderFor(width: Int, height: Int): MediaCodec? {
-        if (encoder != null && requestedWidth == width && requestedHeight == height) {
+    private fun encoderFor(
+        width: Int,
+        height: Int,
+        bitrate: Int,
+        frameRate: Int,
+    ): MediaCodec? {
+        if (encoder != null &&
+            requestedWidth == width &&
+            requestedHeight == height &&
+            configuredBitrate == bitrate &&
+            configuredFrameRate == frameRate
+        ) {
             return encoder
         }
         releaseEncoder()
         return try {
-            val created = createEncoder(width, height)
+            val created = createEncoder(width, height, bitrate, frameRate)
             encoder = created.codec
             requestedWidth = width
             requestedHeight = height
             encodedWidth = created.width
             encodedHeight = created.height
+            configuredBitrate = bitrate
+            configuredFrameRate = frameRate
             frameCount = 0
             header = null
             loggedFormat = false
@@ -152,7 +164,12 @@ class AndroidServerVideoSender(
         }
     }
 
-    private fun createEncoder(width: Int, height: Int): StartedEncoder {
+    private fun createEncoder(
+        width: Int,
+        height: Int,
+        bitrate: Int,
+        frameRate: Int,
+    ): StartedEncoder {
         val sizes = listOf(
             width to height,
             width - width % 16 to height - height % 16,
@@ -165,7 +182,7 @@ class AndroidServerVideoSender(
                     try {
                         Log.i(TAG, "configure ${candidateWidth}x${candidateHeight} color=$color profile=$withProfile")
                         codec.configure(
-                            format(candidateWidth, candidateHeight, color, withProfile),
+                            format(candidateWidth, candidateHeight, color, withProfile, bitrate, frameRate),
                             null,
                             null,
                             MediaCodec.CONFIGURE_FLAG_ENCODE,
@@ -182,11 +199,18 @@ class AndroidServerVideoSender(
         throw last ?: IllegalStateException("h264 encoder")
     }
 
-    private fun format(width: Int, height: Int, color: Int, withProfile: Boolean): MediaFormat {
+    private fun format(
+        width: Int,
+        height: Int,
+        color: Int,
+        withProfile: Boolean,
+        bitrate: Int,
+        frameRate: Int,
+    ): MediaFormat {
         return MediaFormat.createVideoFormat(MIME, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, color)
-            setInteger(MediaFormat.KEY_BIT_RATE, BITRATE)
-            setInteger(MediaFormat.KEY_FRAME_RATE, FRAME_RATE)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             setInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES, 1)
             if (withProfile) {
@@ -301,6 +325,8 @@ class AndroidServerVideoSender(
         encoder = null
         requestedWidth = 0
         requestedHeight = 0
+        configuredBitrate = 0
+        configuredFrameRate = 0
         try {
             codec.stop()
         } catch (_: Exception) {
@@ -308,7 +334,7 @@ class AndroidServerVideoSender(
         codec.release()
     }
 
-    private data class CameraFrame(
+    private class CameraFrame(
         val data: ByteArray,
         val width: Int,
         val height: Int,
@@ -323,12 +349,8 @@ class AndroidServerVideoSender(
     private companion object {
         const val TAG = "ServerVideo"
         const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
-        const val BITRATE = 2_000_000
-        const val FRAME_RATE = 30
         const val ENQUEUE_TIMEOUT_US = 10_000L
         const val SYNC_FRAME_INTERVAL = 10L
-        const val MAX_ENCODE_WIDTH = 640
-        const val MAX_ENCODE_HEIGHT = 360
         val COLOR_FORMATS = intArrayOf(
             MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible,
             MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar,
@@ -344,35 +366,59 @@ private fun writeNv12(
     srcHeight: Int,
     width: Int,
     height: Int,
+    rotation: Int,
 ): Int {
+    val (orientedWidth, orientedHeight) = orientedSize(srcWidth, srcHeight, rotation)
     val ySize = width * height
     val out = ByteArray(ySize * 3 / 2)
     for (row in 0 until height) {
-        val sy = row * srcHeight / height
+        val oy = mapAxis(row, height, orientedHeight)
         val dst = row * width
-        val src = sy * srcWidth
         for (col in 0 until width) {
-            out[dst + col] = data[src + col * srcWidth / width]
+            val ox = mapAxis(col, width, orientedWidth)
+            val (sx, sy) = sourcePoint(ox, oy, srcWidth, srcHeight, rotation)
+            out[dst + col] = data[sy * srcWidth + sx]
         }
     }
     val chroma = srcWidth * srcHeight
-    val chromaWidth = width / 2
-    val chromaHeight = height / 2
-    val srcChromaWidth = srcWidth / 2
-    val srcChromaHeight = srcHeight / 2
     var dst = ySize
-    for (row in 0 until chromaHeight) {
-        val sy = row * srcChromaHeight / chromaHeight
-        val srcRow = chroma + sy * srcWidth
-        for (col in 0 until chromaWidth) {
-            val sx = col * srcChromaWidth / chromaWidth
-            val src = srcRow + sx * 2
+    for (row in 0 until height / 2) {
+        val oy = mapAxis(row * 2, height, orientedHeight)
+        for (col in 0 until width / 2) {
+            val ox = mapAxis(col * 2, width, orientedWidth)
+            val (sx, sy) = sourcePoint(ox, oy, srcWidth, srcHeight, rotation)
+            val cx = (sx / 2).coerceIn(0, srcWidth / 2 - 1)
+            val cy = (sy / 2).coerceIn(0, srcHeight / 2 - 1)
+            val src = chroma + cy * srcWidth + cx * 2
             out[dst++] = data[src + 1]
             out[dst++] = data[src]
         }
     }
     buffer.put(out)
     return out.size
+}
+
+private fun mapAxis(index: Int, dstSize: Int, srcSize: Int): Int {
+    if (dstSize <= 0 || srcSize <= 0) {
+        return 0
+    }
+    return (index.toLong() * srcSize / dstSize).toInt().coerceIn(0, srcSize - 1)
+}
+
+private fun sourcePoint(
+    orientedX: Int,
+    orientedY: Int,
+    srcWidth: Int,
+    srcHeight: Int,
+    rotation: Int,
+): Pair<Int, Int> {
+    val (x, y) = when (normalizedRotation(rotation)) {
+        90 -> orientedY to (srcHeight - 1 - orientedX)
+        180 -> (srcWidth - 1 - orientedX) to (srcHeight - 1 - orientedY)
+        270 -> (srcWidth - 1 - orientedY) to orientedX
+        else -> orientedX to orientedY
+    }
+    return x.coerceIn(0, srcWidth - 1) to y.coerceIn(0, srcHeight - 1)
 }
 
 private fun ByteBuffer.toByteArray(): ByteArray {

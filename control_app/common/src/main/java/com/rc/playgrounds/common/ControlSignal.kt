@@ -11,6 +11,7 @@ data class ControlSignal(
     val streamCmdHash: String,
     val clientAddr: String = "",
     val telemetryPort: Int? = null,
+    val videoStream: VideoStream? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -22,6 +23,16 @@ data class ControlSignal(
             .put("stream_cmd_hash", streamCmdHash)
             .put("client_addr", clientAddr)
         telemetryPort?.let { json.put("telemetry_port", it) }
+        videoStream?.let { stream ->
+            json.put(
+                "video_stream",
+                JSONObject()
+                    .put("height", stream.height)
+                    .put("frame_rate", stream.frameRate)
+                    .put("rotation", stream.rotation)
+                    .put("bitrate", stream.bitrate),
+            )
+        }
         return json
     }
 
@@ -43,7 +54,42 @@ data class ControlSignal(
                 streamCmdHash = json.optString("stream_cmd_hash", ""),
                 clientAddr = json.optString("client_addr", ""),
                 telemetryPort = telemetryPort(json),
+                videoStream = videoStream(json),
             )
+        }
+
+        private fun videoStream(json: JSONObject): VideoStream? {
+            if (!json.has("video_stream") || json.isNull("video_stream")) {
+                return null
+            }
+            val stream = json.optJSONObject("video_stream") ?: return null
+            val height = wholeNumber(stream, "height") ?: return null
+            val frameRate = wholeNumber(stream, "frame_rate") ?: return null
+            val rotation = wholeNumber(stream, "rotation") ?: return null
+            val bitrate = wholeNumber(stream, "bitrate") ?: return null
+            return VideoStream.valid(height, frameRate, rotation, bitrate)
+        }
+
+        private fun wholeNumber(json: JSONObject, name: String): Int? {
+            if (!json.has(name) || json.isNull(name)) {
+                return null
+            }
+            val value = json.get(name)
+            val parsed = when (value) {
+                is Number -> {
+                    val asLong = value.toLong()
+                    if (value.toDouble() != asLong.toDouble()) {
+                        return null
+                    }
+                    asLong
+                }
+                is String -> value.toLongOrNull() ?: return null
+                else -> return null
+            }
+            if (parsed !in Int.MIN_VALUE..Int.MAX_VALUE) {
+                return null
+            }
+            return parsed.toInt()
         }
 
         private fun telemetryPort(json: JSONObject): Int? {

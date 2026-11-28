@@ -1,6 +1,7 @@
 package com.rc.playgrounds.remote
 
 import com.rc.playgrounds.common.ControlSignal
+import com.rc.playgrounds.common.VideoStream
 import com.rc.playgrounds.config.ActiveConfigProvider
 import com.rc.playgrounds.config.Config
 import com.rc.playgrounds.control.RcEvent
@@ -86,6 +87,7 @@ private class EventEmitter(
             streamCmdHash = streamHash,
             clientAddr = mobileClient?.address(config.env),
             telemetryPort = mobileClient?.telemetryPort(config.env),
+            videoStream = config.resolvedVideoStream(),
         )
     }
 
@@ -122,6 +124,7 @@ private class EventEmitter(
         streamCmdHash: String,
         clientAddr: String?,
         telemetryPort: Int?,
+        videoStream: VideoStream?,
     ): JSONObject {
         return ControlSignal(
             pitch = event.pitch, // -1..1
@@ -132,6 +135,7 @@ private class EventEmitter(
             streamCmdHash = streamCmdHash,
             clientAddr = clientAddr.orEmpty(),
             telemetryPort = telemetryPort,
+            videoStream = videoStream,
         ).toJson()
     }
 
