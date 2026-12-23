@@ -71,7 +71,9 @@ jobs:
       working-directory: ${{ runner.temp }}
       run: |
         archive="gstreamer-1.0-android-universal-${GSTREAMER_VERSION}.tar.xz"
-        curl --fail --location --retry 3 --output "$archive" \
+        curl --fail --location --http1.1 \
+          --retry 5 --retry-delay 3 --retry-all-errors --continue-at - \
+          --output "$archive" \
           "https://gstreamer.freedesktop.org/data/pkg/android/${GSTREAMER_VERSION}/$archive"
         printf '%s  %s\n' "$GSTREAMER_SHA256" "$archive" | sha256sum --check --strict
         mkdir -p "$GSTREAMER_ROOT_ANDROID"

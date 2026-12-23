@@ -118,6 +118,7 @@ class ActivityComponent(
     private var gamepadEventEmitter = GamepadEventEmitter(appComponent.gamepadEventStream)
 
     init {
+        appComponent.locationProvider.attach(activity)
         lifecycleScope.launch {
             appComponent.activeConfigProvider
                 .configFlow
@@ -138,6 +139,10 @@ class ActivityComponent(
         }
 
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onResume(owner: LifecycleOwner) {
+                appComponent.locationProvider.requestPermission()
+            }
+
             override fun onDestroy(owner: LifecycleOwner) {
                 release()
             }

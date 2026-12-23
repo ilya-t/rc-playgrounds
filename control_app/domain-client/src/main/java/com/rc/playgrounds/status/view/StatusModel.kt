@@ -14,6 +14,7 @@ import com.rc.playgrounds.status.gstreamer.StreamerEvents
 import com.rc.playgrounds.common.Clock
 import com.rc.playgrounds.telemetry.Telemetry
 import com.rc.playgrounds.telemetry.TelemetrySignal
+import com.rc.playgrounds.telemetry.distanceLine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,7 @@ class StatusModel(
     private val frameDropStatus: FrameDropStatus,
     private val quickConfigModel: QuickConfigModel,
     telemetry: Flow<TelemetrySignal>,
+    clientLocation: Flow<Telemetry.Location?>,
     private val clock: Clock,
 ) {
     private val lastStreamerError = MutableStateFlow<Event.Error?>(null)
@@ -70,14 +72,25 @@ class StatusModel(
         }
 
         scope.launch {
-            val statusText: Flow<String> = combine(
+            val statusInputs: Flow<StatusInputs> = combine(
                 rcEventStream.events,
                 _ping,
                 lastStreamerError,
                 config.configFlow.map { it.envOverrides },
                 telemetry,
             ) { event, ping, streamerError, envOverrides, telemetry ->
-                asStatus(event, ping, streamerError, envOverrides, telemetry, clock)
+                StatusInputs(event, ping, streamerError, envOverrides, telemetry)
+            }
+            val statusText: Flow<String> = combine(statusInputs, clientLocation) { inputs, location ->
+                asStatus(
+                    inputs.event,
+                    inputs.ping,
+                    inputs.streamerError,
+                    inputs.envOverrides,
+                    inputs.telemetry,
+                    location,
+                    clock,
+                )
             }
 
             combine(
@@ -92,12 +105,21 @@ class StatusModel(
     }
 }
 
+private data class StatusInputs(
+    val event: RcEvent,
+    val ping: String,
+    val streamerError: Event.Error?,
+    val envOverrides: List<EnvironmentOverrides>,
+    val telemetry: TelemetrySignal,
+)
+
 private fun asStatus(
     event: RcEvent,
     ping: String,
     streamerEvent: Event.Error?,
     envOverrides: List<EnvironmentOverrides>,
     telemetrySignal: TelemetrySignal?,
+    clientLocation: Telemetry.Location?,
     clock: Clock,
 ): String {
     return buildString {
@@ -110,6 +132,7 @@ private fun asStatus(
             appendLine(controlLine(telemetry.control))
             telemetry.cellular?.let { appendLine(cellularLine(it)) }
             telemetry.battery?.let { appendLine(batteryLine(it)) }
+            distanceLine(clientLocation, telemetry.location)?.let { appendLine(it) }
         }
 
         appendLine("- long: %.2f (raw: %.2f) ".format(event.long, event.rawLong))

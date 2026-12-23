@@ -104,6 +104,31 @@ class ServerTelemetryTest {
     }
 
     @Test
+    fun `control gate keeps location with the other optional sections`() {
+        val status = MicroviewProtocol.Status(
+            sequence = 1,
+            uptimeMs = 10,
+            commandAgeMs = 0,
+            deviceState = DeviceState.RECEIVING,
+        )
+        val location = Telemetry.Location(lat = 55.751244, lon = 37.618423, accuracy = 8.0)
+        assertEquals(
+            Telemetry(
+                control = Telemetry.Control(status = "receiving", error = false),
+                cellular = Telemetry.Cellular(strength = 72, generation = "4G"),
+                battery = Telemetry.Battery(charge = 85, charging = true),
+                location = location,
+            ),
+            serverTelemetry(
+                status,
+                Telemetry.Cellular(strength = 72, generation = "4G"),
+                Telemetry.Battery(charge = 85, charging = true),
+                location,
+            ),
+        )
+    }
+
+    @Test
     fun `missing link still sends battery and signal`() {
         assertEquals(
             Telemetry(
@@ -115,6 +140,49 @@ class ServerTelemetryTest {
                 current = null,
                 cellular = Telemetry.Cellular(strength = null, generation = "2G"),
                 battery = Telemetry.Battery(charge = 10, charging = false),
+            ),
+        )
+    }
+}
+
+class LocationReadingTest {
+    @Test
+    fun `usable fix becomes a location`() {
+        assertEquals(
+            Telemetry.Location(lat = 55.751244, lon = 37.618423, accuracy = 8.0),
+            locationReading(
+                latitude = 55.751244,
+                longitude = 37.618423,
+                accuracy = 8.0f,
+                hasAccuracy = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `incomplete fix is omitted`() {
+        assertNull(
+            locationReading(
+                latitude = 55.751244,
+                longitude = 37.618423,
+                accuracy = 8.0f,
+                hasAccuracy = false,
+            ),
+        )
+        assertNull(
+            locationReading(
+                latitude = 55.751244,
+                longitude = 37.618423,
+                accuracy = 0.0f,
+                hasAccuracy = true,
+            ),
+        )
+        assertNull(
+            locationReading(
+                latitude = 120.0,
+                longitude = 37.618423,
+                accuracy = 8.0f,
+                hasAccuracy = true,
             ),
         )
     }
