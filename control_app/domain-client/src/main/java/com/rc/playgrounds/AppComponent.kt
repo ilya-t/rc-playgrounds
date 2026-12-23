@@ -29,6 +29,7 @@ import com.rc.playgrounds.stopwatch.StopwatchModel
 import com.rc.playgrounds.storage.AndroidPersistentStorage
 import com.rc.playgrounds.storage.PersistentStorage
 import com.rc.playgrounds.common.SystemClock
+import com.rc.playgrounds.location.LocationProvider
 import com.rc.playgrounds.telemetry.TelemetryProvider
 import com.rc.playgrounds.telemetry.TelemetryReceiver
 import kotlinx.coroutines.CoroutineName
@@ -122,6 +123,7 @@ class AppComponent(app: Application) {
         config = activeConfigProvider,
         provider = telemetryProvider,
     )
+    val locationProvider = LocationProvider(app)
 
     val stopwatchModel = StopwatchModel(
         scope,
@@ -141,6 +143,7 @@ class AppComponent(app: Application) {
         frameDropStatus,
         quickConfigModel,
         telemetryProvider.getState(),
+        locationProvider.location,
         SystemClock,
     )
 

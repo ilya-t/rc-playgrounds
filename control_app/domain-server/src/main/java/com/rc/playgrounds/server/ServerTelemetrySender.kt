@@ -20,14 +20,15 @@ class ServerTelemetrySender(
     private val status: StateFlow<MicroviewProtocol.Status?>,
     private val cellular: StateFlow<Telemetry.Cellular?>,
     private val battery: StateFlow<Telemetry.Battery?>,
+    private val location: StateFlow<Telemetry.Location?>,
     private val errorLogger: ErrorLogger,
     scope: CoroutineScope,
 ) {
     init {
         val ready = MutableStateFlow<Pair<TelemetryTarget, Telemetry>?>(null)
         scope.launch {
-            combine(target, status, cellular, battery) { destination, current, cell, batt ->
-                destination?.let { it to serverTelemetry(current, cell, batt) }
+            combine(target, status, cellular, battery, location) { destination, current, cell, batt, fix ->
+                destination?.let { it to serverTelemetry(current, cell, batt, fix) }
             }.collect { ready.value = it }
         }
         scope.launch(Dispatchers.IO) {
@@ -71,11 +72,12 @@ internal fun serverTelemetry(
     current: MicroviewProtocol.Status?,
     cellular: Telemetry.Cellular?,
     battery: Telemetry.Battery?,
+    location: Telemetry.Location? = null,
 ): Telemetry {
     val control = when (current?.deviceState) {
         DeviceState.RECEIVING -> Telemetry.Control(status = "receiving", error = false)
         DeviceState.FAILSAFE -> Telemetry.Control(status = "failsafe", error = true)
         else -> Telemetry.Control(status = "no link", error = true)
     }
-    return Telemetry(control = control, cellular = cellular, battery = battery)
+    return Telemetry(control = control, cellular = cellular, battery = battery, location = location)
 }

@@ -1,6 +1,7 @@
 package com.rc.playgrounds.server
 
 import android.app.Application
+import com.rc.playgrounds.location.LocationProvider
 import com.rc.playgrounds.server.controllink.AndroidMicroviewLink
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -23,11 +24,13 @@ class ServerAppComponent(app: Application) {
     )
     val batteryMonitor = ServerBatteryMonitor(app)
     val cellularMonitor = ServerCellularMonitor(app)
+    val locationProvider = LocationProvider(app)
     val telemetrySender = ServerTelemetrySender(
         target = controlReceiver.telemetryTarget,
         status = microviewLink.status,
         cellular = cellularMonitor.cellular,
         battery = batteryMonitor.battery,
+        location = locationProvider.location,
         errorLogger = errorLogger,
         scope = scope,
     )

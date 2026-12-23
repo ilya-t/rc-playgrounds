@@ -37,6 +37,26 @@ class TelemetryTest {
     }
 
     @Test
+    fun `location round trip`() {
+        val original = Telemetry(
+            control = Telemetry.Control(status = "receiving", error = false),
+            location = Telemetry.Location(lat = 55.751244, lon = 37.618423, accuracy = 8.0),
+        )
+
+        assertEquals(original, Telemetry.fromJson(original.toJson()))
+    }
+
+    @Test
+    fun `missing location is omitted`() {
+        val decoded = Telemetry.fromJson("""{"control":{"status":"receiving","error":false}}""")
+        assertEquals(
+            Telemetry(control = Telemetry.Control(status = "receiving", error = false)),
+            decoded,
+        )
+        assertNull(decoded?.location)
+    }
+
+    @Test
     fun `cellular generation without strength round trips`() {
         val original = Telemetry(
             control = Telemetry.Control(status = "receiving", error = false),
@@ -55,7 +75,8 @@ class TelemetryTest {
             {
               "control": {"status":"failsafe","error":true},
               "cellular": {"generation":"LTE","strength":72},
-              "battery": {"charge":120,"charging":true}
+              "battery": {"charge":120,"charging":true},
+              "location": {"lat":120.0,"lon":37.6,"accuracy":8.0}
             }
             """.trimIndent(),
         )

@@ -7,6 +7,7 @@ data class Telemetry(
     val control: Control,
     val cellular: Cellular? = null,
     val battery: Battery? = null,
+    val location: Location? = null,
 ) {
     data class Control(
         val status: String,
@@ -21,6 +22,13 @@ data class Telemetry(
     data class Battery(
         val charge: Int,
         val charging: Boolean,
+    )
+
+    data class Location(
+        val lat: Double,
+        val lon: Double,
+        /** Horizontal proximity radius of this fix, in meters. */
+        val accuracy: Double,
     )
 
     fun toJson(): String {
@@ -41,6 +49,15 @@ data class Telemetry(
                 JSONObject()
                     .put(CHARGE, batt.charge)
                     .put(CHARGING, batt.charging),
+            )
+        }
+        location?.let { fix ->
+            json.put(
+                LOCATION,
+                JSONObject()
+                    .put(LAT, fix.lat)
+                    .put(LON, fix.lon)
+                    .put(ACCURACY, fix.accuracy),
             )
         }
         return json.toString()
@@ -72,6 +89,7 @@ data class Telemetry(
                 control = Control(status = status, error = error),
                 cellular = optionalCellular(json),
                 battery = optionalBattery(json),
+                location = optionalLocation(json),
             )
         }
     }
@@ -111,6 +129,28 @@ private fun optionalBattery(json: JSONObject): Telemetry.Battery? {
     return Telemetry.Battery(charge = charge, charging = charging)
 }
 
+private fun optionalLocation(json: JSONObject): Telemetry.Location? {
+    if (!json.has(LOCATION) || json.isNull(LOCATION)) {
+        return null
+    }
+    val section = json.optJSONObject(LOCATION) ?: return null
+    val lat = finiteDouble(section.opt(LAT)) ?: return null
+    val lon = finiteDouble(section.opt(LON)) ?: return null
+    val accuracy = finiteDouble(section.opt(ACCURACY)) ?: return null
+    return locationFix(lat = lat, lon = lon, accuracy = accuracy)
+}
+
+private fun finiteDouble(value: Any?): Double? {
+    val parsed = when (value) {
+        is Double -> value
+        is Float -> value.toDouble()
+        is Int -> value.toDouble()
+        is Long -> value.toDouble()
+        else -> null
+    } ?: return null
+    return parsed.takeIf { it.isFinite() }
+}
+
 private fun intInRange(value: Any?, min: Int, max: Int): Int? {
     val parsed = when (value) {
         is Int -> value
@@ -130,5 +170,9 @@ private const val GENERATION = "generation"
 private const val BATTERY = "battery"
 private const val CHARGE = "charge"
 private const val CHARGING = "charging"
+private const val LOCATION = "location"
+private const val LAT = "lat"
+private const val LON = "lon"
+private const val ACCURACY = "accuracy"
 
 private val GENERATIONS = setOf("2G", "3G", "4G", "5G")
