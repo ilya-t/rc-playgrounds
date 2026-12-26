@@ -40,5 +40,5 @@ dependencies {
     implementation("com.herohan:UVCAndroid:1.0.13")
     implementation("com.github.mik3y:usb-serial-for-android:3.12.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }
