@@ -11,7 +11,9 @@ data class ControlSignal(
     val streamCmdHash: String,
     val clientAddr: String = "",
     val telemetryPort: Int? = null,
+    val audioPort: Int? = null,
     val videoStream: VideoStream? = null,
+    val audioStream: AudioStream? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -23,6 +25,7 @@ data class ControlSignal(
             .put("stream_cmd_hash", streamCmdHash)
             .put("client_addr", clientAddr)
         telemetryPort?.let { json.put("telemetry_port", it) }
+        audioPort?.let { json.put("audio_port", it) }
         videoStream?.let { stream ->
             json.put(
                 "video_stream",
@@ -31,6 +34,13 @@ data class ControlSignal(
                     .put("frame_rate", stream.frameRate)
                     .put("rotation", stream.rotation)
                     .put("bitrate", stream.bitrate),
+            )
+        }
+        audioStream?.let { stream ->
+            json.put(
+                "audio_stream",
+                JSONObject()
+                    .put("bitrate_kbps", stream.bitrateKbps),
             )
         }
         return json
@@ -54,7 +64,9 @@ data class ControlSignal(
                 streamCmdHash = json.optString("stream_cmd_hash", ""),
                 clientAddr = json.optString("client_addr", ""),
                 telemetryPort = telemetryPort(json),
+                audioPort = audioPort(json),
                 videoStream = videoStream(json),
+                audioStream = audioStream(json),
             )
         }
 
@@ -68,6 +80,15 @@ data class ControlSignal(
             val rotation = wholeNumber(stream, "rotation") ?: return null
             val bitrate = wholeNumber(stream, "bitrate") ?: return null
             return VideoStream.valid(height, frameRate, rotation, bitrate)
+        }
+
+        private fun audioStream(json: JSONObject): AudioStream? {
+            if (!json.has("audio_stream") || json.isNull("audio_stream")) {
+                return null
+            }
+            val stream = json.optJSONObject("audio_stream") ?: return null
+            val bitrateKbps = wholeNumber(stream, "bitrate_kbps") ?: return null
+            return AudioStream.valid(bitrateKbps)
         }
 
         private fun wholeNumber(json: JSONObject, name: String): Int? {
@@ -93,10 +114,18 @@ data class ControlSignal(
         }
 
         private fun telemetryPort(json: JSONObject): Int? {
-            if (!json.has("telemetry_port") || json.isNull("telemetry_port")) {
+            return port(json, "telemetry_port")
+        }
+
+        private fun audioPort(json: JSONObject): Int? {
+            return port(json, "audio_port")
+        }
+
+        private fun port(json: JSONObject, name: String): Int? {
+            if (!json.has(name) || json.isNull(name)) {
                 return null
             }
-            val value = json.get("telemetry_port")
+            val value = json.get(name)
             val parsed = when (value) {
                 is Number -> {
                     val asLong = value.toLong()

@@ -1,6 +1,7 @@
 package com.rc.playgrounds.server
 
 import android.util.Log
+import com.rc.playgrounds.common.AudioStream
 import com.rc.playgrounds.common.ControlSignal
 import com.rc.playgrounds.common.VideoStream
 import kotlinx.coroutines.CoroutineScope
@@ -43,10 +44,14 @@ class ServerControlReceiver(
     private val target = MutableStateFlow<VideoTarget?>(null)
     private val stream = MutableStateFlow<VideoStream?>(null)
     private val telemetry = MutableStateFlow<TelemetryTarget?>(null)
+    private val audioDestination = MutableStateFlow<AudioTarget?>(null)
+    private val audio = MutableStateFlow<AudioStream?>(null)
     val controls: StateFlow<ServerControlState> = state
     val videoTarget: StateFlow<VideoTarget?> = target
     val videoStream: StateFlow<VideoStream?> = stream
     val telemetryTarget: StateFlow<TelemetryTarget?> = telemetry
+    val audioTarget: StateFlow<AudioTarget?> = audioDestination
+    val audioStream: StateFlow<AudioStream?> = audio
 
     init {
         scope.launch(Dispatchers.IO) {
@@ -84,6 +89,8 @@ class ServerControlReceiver(
                         }
                         stream.value = signal.videoStream
                         telemetry.value = parseTelemetryTarget(signal)
+                        audioDestination.value = parseAudioTarget(signal)
+                        audio.value = signal.audioStream
                     } catch (_: SocketTimeoutException) {
                         if (state.value.live) {
                             state.value = ServerControlState()

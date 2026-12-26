@@ -1,6 +1,8 @@
 package com.rc.playgrounds.config
 
+import com.rc.playgrounds.common.AudioStream
 import com.rc.playgrounds.common.VideoStream
+import com.rc.playgrounds.config.model.AudioStreamConfig
 import com.rc.playgrounds.config.model.ControlOffsets
 import com.rc.playgrounds.config.model.ControlTuningConfig
 import com.rc.playgrounds.config.model.VideoStreamConfig
@@ -25,6 +27,8 @@ data class Config(
     val stream: StreamConfig,
     @SerialName("video_stream")
     val videoStream: VideoStreamConfig? = null,
+    @SerialName("audio_stream")
+    val audioStream: AudioStreamConfig? = null,
     @SerialName("control_server")
     val controlServer: NetworkTarget?,
     @SerialName("mobile_client")
@@ -65,6 +69,10 @@ data class Config(
             rotation = 180,
             bitrate = env["bitrate"]?.toIntOrNull() ?: return null,
         )
+    }
+
+    fun resolvedAudioStream(): AudioStream? {
+        return audioStream?.resolve(env)
     }
 
     fun writeToJson(): String {
@@ -144,6 +152,8 @@ internal const val DEFAULT_CONFIG = """
 {
     "environment_variables": {
         "mobile_client_port": "12345",
+        "audio_client_port": "12348",
+        "audio_bitrate_kbps": "32",
         "forward_long_zones": "0.28:0.01; 0.5:0.2; 0.9:0.5; 1.0:0.6;",
         "backward_long_zones": "0.0:0.01; 0.9:0.5;",
         "long_factor": "1",
@@ -289,6 +299,9 @@ internal const val DEFAULT_CONFIG = """
         "bitrate": "@{bitrate}",
         "local_cmd": "udpsrc port=@{mobile_client_port} caps=\"video\/x-h264,stream-format=(string)byte-stream\" ! h264parse ! decodebin ! videoconvert ! autovideosink sync=false"
     },
+    "audio_stream": {
+        "bitrate_kbps": "@{audio_bitrate_kbps}"
+    },
     "_stream_on_mjpeg_sample": {
         "remote_cmd": "rpicam-vid -t 0 --codec mjpeg --denoise cdn_off --flush 1 -o udp://@{mobile_client_addr}:@{mobile_client_port} -n --segment 16000 -q 20 --width @{width} --height @{height} -b @{bitrate} --framerate @{framerate} --rotation 180",
         "video_stream": {
@@ -322,7 +335,8 @@ internal const val DEFAULT_CONFIG = """
     },
     "mobile_client": {
         "address": "@{mobile_client_addr}",
-        "telemetry_port": "12347"
+        "telemetry_port": "12347",
+        "audio_port": "@{audio_client_port}"
     },
     "control_offsets": {
         "pitch": 0.0,

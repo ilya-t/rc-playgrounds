@@ -28,6 +28,7 @@ import com.rc.playgrounds.status.view.StatusModel
 import com.rc.playgrounds.stopwatch.StopwatchModel
 import com.rc.playgrounds.storage.AndroidPersistentStorage
 import com.rc.playgrounds.storage.PersistentStorage
+import com.rc.playgrounds.audio.AudioReceiver
 import com.rc.playgrounds.common.SystemClock
 import com.rc.playgrounds.location.LocationProvider
 import com.rc.playgrounds.telemetry.TelemetryProvider
@@ -122,6 +123,10 @@ class AppComponent(app: Application) {
         scope = scope,
         config = activeConfigProvider,
         provider = telemetryProvider,
+    )
+    private val audioReceiver = AudioReceiver(
+        scope = scope,
+        config = activeConfigProvider,
     )
     val locationProvider = LocationProvider(app)
 

@@ -26,12 +26,21 @@ class ServerActivityComponent(
                 receiver.videoStream,
                 appComponent.scope,
             ),
+            audioSender = AndroidServerAudioSender(
+                context = activity,
+                target = receiver.audioTarget,
+                stream = receiver.audioStream,
+                controls = receiver.controls,
+                scope = appComponent.scope,
+            ),
         )
         val viewModelProvider = ServerViewModelProvider(
             camera,
             receiver.controls,
             receiver.videoTarget,
             receiver.telemetryTarget,
+            receiver.audioTarget,
+            receiver.audioStream,
             appComponent.microviewLink.state,
             appComponent.errorLogger.errors,
         )
@@ -44,12 +53,14 @@ class ServerActivityComponent(
         val usbPermissionRequester = UsbPermissionRequester(activity)
         usbPermissionRequester.connect(appComponent.usbPermissionHandler)
         val phoneState = ServerPhoneState(activity, appComponent.cellularMonitor)
+        val micPermission = ServerMicPermission(activity)
         appComponent.locationProvider.attach(activity)
         session.start()
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) {
                 usbPermissionRequester.onResume()
                 phoneState.onResume()
+                micPermission.onResume()
                 appComponent.locationProvider.requestPermission()
             }
 
