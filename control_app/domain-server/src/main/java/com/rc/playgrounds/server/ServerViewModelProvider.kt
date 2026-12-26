@@ -1,5 +1,6 @@
 package com.rc.playgrounds.server
 
+import com.rc.playgrounds.common.AudioStream
 import com.rc.playgrounds.server.controllink.MicroviewLinkState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -12,6 +13,8 @@ class ServerViewModelProvider(
     controls: Flow<ServerControlState>,
     videoTarget: Flow<VideoTarget?>,
     telemetryTarget: Flow<TelemetryTarget?>,
+    audioTarget: Flow<AudioTarget?>,
+    audioStream: Flow<AudioStream?>,
     linkState: Flow<MicroviewLinkState>,
     problems: Flow<Error>,
 ) {
@@ -30,9 +33,20 @@ class ServerViewModelProvider(
     ) { state, control, target, link, reported ->
         ServerSnapshot(state, control, target, link, reported)
     }.combine(telemetryTarget) { snapshot, telemetry ->
+        snapshot to telemetry
+    }.combine(combine(audioTarget, audioStream) { target, stream -> target to stream }) { packed, audio ->
+        val snapshot = packed.first
+        val telemetry = packed.second
         ServerViewModel(
             title = titleFor(snapshot.state, snapshot.video),
-            controls = controlsText(snapshot.control, snapshot.link, snapshot.problems, telemetry),
+            controls = controlsText(
+                snapshot.control,
+                snapshot.link,
+                snapshot.problems,
+                telemetry,
+                audio.first,
+                audio.second,
+            ),
         )
     }
 }
@@ -68,6 +82,8 @@ private fun controlsText(
     link: MicroviewLinkState,
     problems: List<Error>,
     telemetry: TelemetryTarget?,
+    audioTarget: AudioTarget?,
+    audioStream: AudioStream?,
 ): String {
     val axes = if (!control.live) {
         "no control"
@@ -82,7 +98,7 @@ private fun controlsText(
         )
         if (control.streamCmdHash.isEmpty()) text else "$text\n${control.streamCmdHash}"
     }
-    val status = "$axes\n${uartText(link)}\n${telemetryText(telemetry)}"
+    val status = "$axes\n${uartText(link)}\n${telemetryText(telemetry)}\n${audioText(control, audioTarget, audioStream)}"
     if (problems.isEmpty()) {
         return status
     }
@@ -95,6 +111,17 @@ private fun telemetryText(target: TelemetryTarget?): String {
     } else {
         "telemetry → ${target.host}:${target.port}"
     }
+}
+
+private fun audioText(
+    control: ServerControlState,
+    target: AudioTarget?,
+    stream: AudioStream?,
+): String {
+    if (!control.live || stream == null || stream.bitrateKbps <= 0 || target == null) {
+        return "audio: off"
+    }
+    return "audio → ${target.host}:${target.port}"
 }
 
 private fun problemLine(reported: Error): String {
