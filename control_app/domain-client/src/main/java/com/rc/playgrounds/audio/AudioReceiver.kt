@@ -125,7 +125,7 @@ private data class AudioListenTarget(
 
 private const val HEADER_SIZE = 12
 
-private data class AudioFrame(
+internal data class AudioFrame(
     val timestampUs: Long,
     val opus: ByteArray,
 )
@@ -139,7 +139,7 @@ private fun listenTarget(config: Config): AudioListenTarget? {
     return AudioListenTarget(port = port, bitrateKbps = stream.bitrateKbps)
 }
 
-private fun parsePacket(packet: DatagramPacket): AudioFrame? {
+internal fun parsePacket(packet: DatagramPacket): AudioFrame? {
     if (packet.length < HEADER_SIZE) {
         return null
     }

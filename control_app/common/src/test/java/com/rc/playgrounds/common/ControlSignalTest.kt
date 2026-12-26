@@ -120,6 +120,48 @@ class ControlSignalTest {
     }
 
     @Test
+    fun `round trip keeps audio port and audio stream`() {
+        val signal = ControlSignal(
+            pitch = 0f,
+            yaw = 0f,
+            steer = 0f,
+            long = 0f,
+            streamCmd = "udp://10.0.0.2:5000",
+            streamCmdHash = "abc",
+            clientAddr = "10.0.0.2",
+            audioPort = 12348,
+            audioStream = AudioStream(bitrateKbps = 32),
+        )
+
+        val decoded = ControlSignal.fromJson(signal.toJson())
+
+        assertEquals(signal, decoded)
+        assertEquals(12348, decoded?.audioPort)
+        assertEquals(32, decoded?.audioStream?.bitrateKbps)
+    }
+
+    @Test
+    fun `invalid audio stream does not reject the signal`() {
+        val json = JSONObject()
+            .put("pitch", 0)
+            .put("yaw", 0)
+            .put("steer", 0)
+            .put("long", 0)
+            .put("audio_port", 12348)
+            .put(
+                "audio_stream",
+                JSONObject()
+                    .put("bitrate_kbps", "loud"),
+            )
+
+        val decoded = ControlSignal.fromJson(json)
+
+        assertEquals(0f, decoded?.pitch)
+        assertEquals(12348, decoded?.audioPort)
+        assertNull(decoded?.audioStream)
+    }
+
+    @Test
     fun `non numeric axis is rejected`() {
         val json = JSONObject()
             .put("pitch", "fast")

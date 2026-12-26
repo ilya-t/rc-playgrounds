@@ -1,5 +1,6 @@
 package com.rc.playgrounds.config
 
+import com.rc.playgrounds.common.AudioStream
 import com.rc.playgrounds.common.VideoStream
 import com.rc.playgrounds.config.model.MappingZone
 import kotlinx.serialization.json.JsonArray
@@ -39,10 +40,12 @@ class ConfigTest {
         Assert.assertNotNull(config.controlServer)
         Assert.assertEquals("192.168.1.101", config.mobileClient?.address(config.env))
         Assert.assertEquals(12347, config.mobileClient?.telemetryPort(config.env))
+        Assert.assertEquals(12348, config.mobileClient?.audioPort(config.env))
         Assert.assertEquals(
             VideoStream(height = 360, frameRate = 30, rotation = 180, bitrate = 2_000_000),
             config.resolvedVideoStream(),
         )
+        Assert.assertEquals(AudioStream(32), config.resolvedAudioStream())
         val remoteCmd = config.stream.remoteCmd(config.env)
         Assert.assertTrue(remoteCmd.contains("udp://192.168.1.101:12345"))
         Assert.assertTrue(remoteCmd.contains("--width 640"))
@@ -124,6 +127,45 @@ class ConfigTest {
         }"""
         val config = Config(json, errorRaiser)
         Assert.assertEquals(12347, config.mobileClient?.telemetryPort(config.env))
+    }
+
+    @Test
+    fun `default audio stream is 32 kbps on port 12348`() {
+        val config = Config(DEFAULT_CONFIG, errorRaiser)
+        Assert.assertEquals(AudioStream(32), config.resolvedAudioStream())
+        Assert.assertEquals(12348, config.mobileClient?.audioPort(config.env))
+    }
+
+    @Test
+    fun `zero audio bitrate disables the stream`() {
+        val json = DEFAULT_CONFIG.replace(
+            "\"audio_bitrate_kbps\": \"32\"",
+            "\"audio_bitrate_kbps\": \"0\"",
+        )
+        val config = Config(json, errorRaiser)
+        Assert.assertNull(config.resolvedAudioStream())
+    }
+
+    @Test
+    fun `missing audio stream block disables the stream`() {
+        val json = """{
+            "stream": { "remote_cmd": "ls" },
+            "control_server": { "address": "10.0.0.1", "port": "12346" },
+            "mobile_client": { "address": "10.0.0.2", "audio_port": "12348" }
+        }"""
+        val config = Config(json, errorRaiser)
+        Assert.assertNull(config.audioStream)
+        Assert.assertNull(config.resolvedAudioStream())
+    }
+
+    @Test
+    fun `audio bitrate substitutes the environment variable`() {
+        val json = DEFAULT_CONFIG.replace(
+            "\"audio_bitrate_kbps\": \"32\"",
+            "\"audio_bitrate_kbps\": \"48\"",
+        )
+        val config = Config(json, errorRaiser)
+        Assert.assertEquals(AudioStream(48), config.resolvedAudioStream())
     }
 
     @Test
